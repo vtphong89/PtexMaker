@@ -1,0 +1,48 @@
+# Nhờ máy Mac của GitHub thử rồi dựng tệp .ipa. Chỉ chạy khi thư mục iphone/ đổi; đăng bản Android không làm nó chạy.
+# Đạt thì tệp .ipa nằm ở mục Releases của kho, ghi là bản thử.
+name: Gói PTexMaker cho iPhone
+on:
+  push:
+    branches: [main]
+    paths: ['iphone/**', '.github/workflows/goi-ipa.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: goi-iphone
+jobs:
+  goi:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: iphone
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Thử và gói
+        run: |
+          set -o pipefail
+          bash goi.sh 2>&1 | tee nhat-ky.txt
+      - name: Ghi lỗi
+        if: failure()
+        run: python3 bao.py error nhat-ky.txt
+      - name: Ghi kết quả
+        run: cat ra/ket-qua-2.json ra/ma-bam.txt > ra/tom-tat.txt && python3 bao.py notice ra/tom-tat.txt
+      - name: Giữ ảnh màn hình
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PTexMaker-iPhone
+          path: iphone/ra/
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Đăng ở mục Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          read -r TEN _ < so-ban.txt; THE="iphone-$TEN"
+          printf '%s\n' "Tệp .ipa cho iPhone, iPad từ iOS 16.4, chưa kí bằng tài khoản Apple. Cài qua máy tính bằng Sideloadly với Apple ID của bạn; Apple ID miễn phí dùng được 7 ngày rồi cài lại." > ra/ghi-chu.txt
+          gh release view "$THE" >/dev/null 2>&1 || gh release create "$THE" --target "$GITHUB_SHA" --prerelease --title "PTexMaker $TEN cho iPhone" --notes-file ra/ghi-chu.txt
+          gh release upload "$THE" "ra/PTexMaker-$TEN.ipa" ra/man-hinh.png --clobber
